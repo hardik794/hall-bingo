@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hall Bingo</title>
+<link rel="stylesheet" href="/css/style.css" />
+<!-- QRCode.js is only used by the host screen to turn the local join URL into a scannable QR. -->
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <h1>HALL BINGO</h1>
+    <span class="tag">// play solo, or open the room to the house</span>
+  </div>
+
+  <section id="view-home" class="view active">
+    <div class="doors">
+      <button class="door" id="door-solo">
+        <div class="num">01</div><h2>Just a Board</h2>
+        <p>Set up your card, then call numbers. Get five completed lines to light B-I-N-G-O.</p>
+      </button>
+      <button class="door" id="door-multi">
+        <div class="num">02</div><h2>Open a Room</h2>
+        <p>Host a live game for everyone on your Wi-Fi, or join a room someone else started.</p>
+      </button>
+    </div>
+  </section>
+
+  <section id="view-solo" class="view">
+    <button class="back-link" data-back>&larr; back</button>
+    <div class="stat-row">
+      <div class="stat-pill win">Wins <strong id="solo-wins">0</strong></div>
+      <div class="stat-pill lose">Losses <strong id="solo-losses">0</strong></div>
+    </div>
+
+    <div id="solo-setup" class="setup-panel">
+      <p class="section-title">Set Up Card</p>
+      <p class="hint">Choose how to place your numbers. Random Place Numbers fills all 25 positions for you. Manual Place Numbers lets you click each box in order: 1, 2, 3 … 25.</p>
+      <div class="setup-actions setup-modes">
+        <button class="btn btn-outline setup-mode active" id="solo-random-mode">Random Place Numbers</button>
+        <button class="btn btn-outline setup-mode" id="solo-manual-mode">Manual Place Numbers</button>
+      </div>
+      <div class="setup-card-shell"><div class="grid5" id="solo-setup-grid"></div></div>
+      <div class="setup-selection" id="solo-selection">Random mode: shuffle the card, then press Ready.</div>
+      <div class="setup-actions">
+        <button class="btn btn-outline" id="solo-shuffle">Shuffle</button>
+        <button class="btn btn-outline" id="solo-reset-manual" style="display:none;">Clear</button>
+        <button class="btn btn-brass" id="solo-start">Ready</button>
+      </div>
+    </div>
+
+    <div id="solo-game" style="display:none;">
+      <div class="bingo-tracker" id="solo-bingo-tracker" aria-label="BINGO line tracker">
+        <span data-letter="B">B</span><span data-letter="I">I</span><span data-letter="N">N</span><span data-letter="G">G</span><span data-letter="O">O</span>
+      </div>
+      <p class="hint" style="margin:-4px 0 16px;">Call numbers from your card. Each newly completed row, column, or diagonal lights the next B-I-N-G-O letter. All 5 letters = Bingo.</p>
+      <div class="caller">
+        <div class="ball empty" id="solo-ball">&mdash;</div>
+        <div class="history" id="solo-history"></div>
+      </div>
+      <div class="card-shell"><div class="grid5" id="solo-grid"></div></div>
+      <div style="margin-top:16px; display:flex; gap:10px;">
+        <button class="btn btn-outline" id="solo-newcard">New Card</button>
+        <button class="btn btn-red" id="solo-lost">I Lost</button>
+      </div>
+      <div class="banner" id="solo-banner"></div>
+    </div>
+  </section>
+
+  <section id="view-room-entry" class="view">
+    <button class="back-link" data-back>&larr; back</button>
+    <div class="doors">
+      <div class="door" style="cursor:default;">
+        <div class="num">HOST</div><h2>Start a Room</h2>
+        <div class="field"><label for="host-name">Your name</label><input type="text" id="host-name" placeholder="Caller" maxlength="20" /></div>
+        <button class="btn btn-brass" id="host-create">Create Room</button>
+      </div>
+      <div class="door" style="cursor:default;">
+        <div class="num">JOIN</div><h2>Join a Room</h2>
+        <div class="field"><label for="join-code">Room code</label><input type="text" id="join-code" placeholder="e.g. F7QK" maxlength="4" style="text-transform:uppercase;" /></div>
+        <div class="field"><label for="join-name">Your name</label><input type="text" id="join-name" placeholder="Player" maxlength="20" /></div>
+        <button class="btn btn-brass" id="join-submit">Join Room</button>
+      </div>
+    </div>
+    <p class="hint" id="entry-error"></p>
+  </section>
+
+  <section id="view-room" class="view">
+    <div class="brand" style="margin-bottom:16px;">
+      <span class="room-code-badge">ROOM <strong id="room-code-label">----</strong></span>
+      <button class="back-link" data-leave style="padding:0;">leave room</button>
+    </div>
+
+    <div class="banner" id="win-banner"></div>
+
+    <div id="host-join-card" class="host-join-card" style="display:none;">
+      <div>
+        <p class="section-title">Scan to Join</p>
+        <p class="hint">Players can scan this QR code with their phone camera. Maximum 4 players.</p>
+        <div id="host-join-url" class="host-join-url"></div>
+      </div>
+      <div id="host-qr" class="host-qr" aria-label="Room join QR code"></div>
+    </div>
+
+    <div id="room-setup" class="setup-panel">
+      <p class="section-title">Set Up Card</p>
+      <p class="hint" id="room-setup-hint">Choose Random Place Numbers or Manual Place Numbers. In manual mode, click each box in order to place 1, then 2, then 3, all the way to 25.</p>
+      <div class="setup-actions setup-modes">
+        <button class="btn btn-outline setup-mode active" id="room-random-mode">Random Place Numbers</button>
+        <button class="btn btn-outline setup-mode" id="room-manual-mode">Manual Place Numbers</button>
+      </div>
+      <div class="setup-card-shell"><div class="grid5" id="room-setup-grid"></div></div>
+      <div class="setup-selection" id="room-selection">Random mode: your card is ready to shuffle.</div>
+      <div class="setup-actions">
+        <button class="btn btn-outline" id="room-shuffle">Shuffle</button>
+        <button class="btn btn-outline" id="room-reset-manual" style="display:none;">Clear</button>
+        <button class="btn btn-brass" id="room-ready">Ready</button>
+      </div>
+    </div>
+
+    <div id="room-game" style="display:none;">
+      <div id="host-controls" class="host-controls" style="display:none;">
+        <span class="toggle-row">Scoring:
+          <button class="btn btn-outline" id="mode-auto-btn">Auto</button>
+          <button class="btn btn-outline" id="mode-free-btn">Free</button>
+        </span>
+        <button class="btn btn-red" id="new-round-btn">New Round</button>
+      </div>
+      <div class="bingo-tracker" id="room-bingo-tracker" aria-label="BINGO line tracker">
+        <span data-letter="B">B</span><span data-letter="I">I</span><span data-letter="N">N</span><span data-letter="G">G</span><span data-letter="O">O</span>
+      </div>
+      <div id="turn-banner" class="turn-banner">Waiting for players&hellip;</div>
+      <div class="caller">
+        <div class="ball empty" id="room-ball">&mdash;</div>
+        <div class="history" id="room-history"></div>
+      </div>
+      <div class="room-layout">
+        <div class="room-side">
+          <p class="section-title">Your Card</p>
+          <div class="card-shell"><div class="grid5" id="room-grid"></div></div>
+          <button class="btn btn-red" id="concede-btn" style="margin-top:14px; display:none;">I Lost</button>
+          <p class="hint">On your turn, tap any unmarked square to call it. Each completed line lights one B-I-N-G-O letter. Five completed lines wins.</p>
+        </div>
+        <div class="room-side">
+          <p class="section-title">Players in Room</p>
+          <ul class="roster" id="roster"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="credit">hall bingo &middot; live multiplayer game</footer>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

@@ -6,8 +6,20 @@ const path = require("path");
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+  // Render supports both long-polling and WebSockets. Keeping polling enabled
+  // also makes room creation/reconnection work on networks that block WebSockets.
+  transports: ["polling", "websocket"],
+  pingTimeout: 20000,
+  pingInterval: 25000,
+});
 app.use(express.static(path.join(__dirname, "public")));
+
+// Explicit root route: prevents a hosting/proxy configuration from returning
+// 404 even when the static middleware is otherwise healthy.
+app.get("/", (_req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
 
 // Simple health endpoint for Render (and other hosts/load balancers).
 app.get("/health", (_req, res) => res.status(200).json({ ok: true, service: "hall-bingo" }));
@@ -297,7 +309,7 @@ function getJoinUrl(code, headers = {}) {
 }
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
+server.listen(PORT, "0.0.0.0", () => {
   console.log(`\nHall Bingo is running.`);
   console.log(`  On this machine:  http://localhost:${PORT}`);
   localIPs().forEach(ip => console.log(`  On your network:  http://${ip}:${PORT}`));

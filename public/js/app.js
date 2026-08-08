@@ -257,7 +257,12 @@ document.getElementById("solo-lost").onclick = () => {
 // ===================================================================
 // MULTIPLAYER MODE — Socket.io
 // ===================================================================
-const socket = io();
+const socket = io({
+  transports: ["polling", "websocket"],
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  timeout: 10000,
+});
 
 // If a player scans the host QR code, open the Join Room screen and pre-fill the code.
 (function applyJoinLink() {
@@ -275,12 +280,40 @@ let myId = null, myCard = null, myMarked = new Set(), myCalled = [];
 let currentRoom = null, isHost = false, scoringMode = "auto", myTurn = false;
 let myCompletedLines = new Set(), roomReady = false, roomSetupMode = "random", roomManualNext = 1, roundHasStarted = false;
 
-socket.on("connect", () => { myId = socket.id; });
+socket.on("connect", () => {
+  myId = socket.id;
+  const err = document.getElementById("entry-error");
+  if (err) err.textContent = "";
+});
+
+socket.on("connect_error", (err) => {
+  const el = document.getElementById("entry-error");
+  if (el) el.textContent = "Cannot connect to the game server. Please refresh and try again.";
+  console.error("Hall Bingo connection error:", err);
+});
 
 document.getElementById("host-create").onclick = () => {
   const name = document.getElementById("host-name").value.trim() || "Host";
-  socket.emit("create_room", { hostName: name }, (res) => {
-    if (!res.ok) return;
+  const button = document.getElementById("host-create");
+  const error = document.getElementById("entry-error");
+  if (!socket.connected) {
+    error.textContent = "Connecting to the game server… please wait a moment and try again.";
+    socket.connect();
+    return;
+  }
+  button.disabled = true;
+  error.textContent = "Creating room…";
+  socket.timeout(10000).emit("create_room", { hostName: name }, (err, res) => {
+    button.disabled = false;
+    if (err) {
+      error.textContent = "The server did not respond. Please refresh and try again.";
+      return;
+    }
+    if (!res || !res.ok) {
+      error.textContent = (res && res.error) || "Unable to create room.";
+      return;
+    }
+    error.textContent = "";
     enterRoom(res.code, res.card, [], true, "auto", false, false, res.joinUrl);
   });
 };
@@ -288,9 +321,13 @@ document.getElementById("host-create").onclick = () => {
 document.getElementById("join-submit").onclick = () => {
   const code = document.getElementById("join-code").value.trim().toUpperCase();
   const name = document.getElementById("join-name").value.trim() || "Player";
-  if (!code) { document.getElementById("entry-error").textContent = "Enter a room code."; return; }
-  socket.emit("join_room", { code, name }, (res) => {
-    if (!res.ok) { document.getElementById("entry-error").textContent = res.error; return; }
+  const error = document.getElementById("entry-error");
+  if (!code) { error.textContent = "Enter a room code."; return; }
+  if (!socket.connected) { error.textContent = "Connecting to the game server… please wait a moment and try again."; socket.connect(); return; }
+  socket.timeout(10000).emit("join_room", { code, name }, (err, res) => {
+    if (err) { error.textContent = "The server did not respond. Please refresh and try again."; return; }
+    if (!res || !res.ok) { error.textContent = (res && res.error) || "Unable to join room."; return; }
+    error.textContent = "";
     enterRoom(res.code, res.card, res.called || [], res.isHost, res.scoringMode, res.ready || false, res.roundStarted || false, res.joinUrl);
   });
 };

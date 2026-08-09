@@ -37,12 +37,13 @@
 
     <div id="solo-setup" class="setup-panel">
       <p class="section-title">Set Up Card</p>
-      <p class="hint">Choose how to place your numbers. Random Place Numbers fills all 25 positions for you. Manual Place Numbers lets you click each box in order: 1, 2, 3 … 25.</p>
+      <div class="field board-size-field"><label for="solo-board-size">Board size</label><select id="solo-board-size"><option value="5">5 x 5</option><option value="6">6 x 6</option><option value="7">7 x 7</option><option value="8">8 x 8</option><option value="9">9 x 9</option><option value="10">10 x 10</option></select></div>
+      <p class="hint" id="solo-setup-hint">Choose how to place your numbers. Random Place Numbers fills all 25 positions for you. Manual Place Numbers lets you click each box in order: 1, 2, 3 … 25.</p>
       <div class="setup-actions setup-modes">
         <button class="btn btn-outline setup-mode active" id="solo-random-mode">Random Place Numbers</button>
         <button class="btn btn-outline setup-mode" id="solo-manual-mode">Manual Place Numbers</button>
       </div>
-      <div class="setup-card-shell"><div class="grid5" id="solo-setup-grid"></div></div>
+      <div class="setup-card-shell"><div class="grid-board" id="solo-setup-grid"></div></div>
       <div class="setup-selection" id="solo-selection">Random mode: shuffle the card, then press Ready.</div>
       <div class="setup-actions">
         <button class="btn btn-outline" id="solo-shuffle">Shuffle</button>
@@ -60,7 +61,7 @@
         <div class="ball empty" id="solo-ball">&mdash;</div>
         <div class="history" id="solo-history"></div>
       </div>
-      <div class="card-shell"><div class="grid5" id="solo-grid"></div></div>
+      <div class="card-shell"><div class="grid-board" id="solo-grid"></div></div>
       <div style="margin-top:16px; display:flex; gap:10px;">
         <button class="btn btn-outline" id="solo-newcard">New Card</button>
         <button class="btn btn-red" id="solo-lost">I Lost</button>
@@ -75,6 +76,7 @@
       <div class="door" style="cursor:default;">
         <div class="num">HOST</div><h2>Start a Room</h2>
         <div class="field"><label for="host-name">Your name</label><input type="text" id="host-name" placeholder="Caller" maxlength="20" /></div>
+        <div class="field"><label for="host-board-size">Board size</label><select id="host-board-size"><option value="5">5 x 5</option><option value="6">6 x 6</option><option value="7">7 x 7</option><option value="8">8 x 8</option><option value="9">9 x 9</option><option value="10">10 x 10</option></select></div>
         <button class="btn btn-brass" id="host-create">Create Room</button>
       </div>
       <div class="door" style="cursor:default;">
@@ -111,7 +113,7 @@
         <button class="btn btn-outline setup-mode active" id="room-random-mode">Random Place Numbers</button>
         <button class="btn btn-outline setup-mode" id="room-manual-mode">Manual Place Numbers</button>
       </div>
-      <div class="setup-card-shell"><div class="grid5" id="room-setup-grid"></div></div>
+      <div class="setup-card-shell"><div class="grid-board" id="room-setup-grid"></div></div>
       <div class="setup-selection" id="room-selection">Random mode: your card is ready to shuffle.</div>
       <div class="setup-actions">
         <button class="btn btn-outline" id="room-shuffle">Shuffle</button>
@@ -139,7 +141,7 @@
       <div class="room-layout">
         <div class="room-side">
           <p class="section-title">Your Card</p>
-          <div class="card-shell"><div class="grid5" id="room-grid"></div></div>
+          <div class="card-shell"><div class="grid-board" id="room-grid"></div></div>
           <button class="btn btn-red" id="concede-btn" style="margin-top:14px; display:none;">I Lost</button>
           <p class="hint">On your turn, tap any unmarked square to call it. Each completed line lights one B-I-N-G-O letter. Five completed lines wins.</p>
         </div>

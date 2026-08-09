@@ -25,7 +25,8 @@ app.get("/", (_req, res) => {
 app.get("/health", (_req, res) => res.status(200).json({ ok: true, service: "hall-bingo" }));
 
 const rooms = {};
-const LINE_IDS = ["r0","r1","r2","r3","r4","c0","c1","c2","c3","c4","d1","d2"];
+const MIN_BOARD_SIZE = 5;
+const MAX_BOARD_SIZE = 10;
 
 function makeCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -35,28 +36,29 @@ function makeCode() {
   return code;
 }
 
-function makeCard() {
-  const deck = Array.from({ length: 25 }, (_, i) => i + 1);
+function makeCard(size) {
+  const deck = Array.from({ length: size * size }, (_, i) => i + 1);
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
-  return Array.from({ length: 5 }, (_, r) => deck.slice(r * 5, r * 5 + 5));
+  return Array.from({ length: size }, (_, r) => deck.slice(r * size, r * size + size));
 }
 
-function validCard(card) {
-  return Array.isArray(card) && card.length === 5 &&
-    card.every(row => Array.isArray(row) && row.length === 5) &&
+function validCard(card, size) {
+  return Array.isArray(card) && card.length === size &&
+    card.every(row => Array.isArray(row) && row.length === size) &&
     [...card.flat()].sort((a,b) => a-b).every((n, i) => n === i + 1);
 }
 
 function getCompletedLines(card, marked) {
+  const size = card.length;
   const done = [];
   const isMarked = (r,c) => marked.has(card[r][c]);
-  for (let r=0;r<5;r++) if ([0,1,2,3,4].every(c=>isMarked(r,c))) done.push(`r${r}`);
-  for (let c=0;c<5;c++) if ([0,1,2,3,4].every(r=>isMarked(r,c))) done.push(`c${c}`);
-  if ([0,1,2,3,4].every(i=>isMarked(i,i))) done.push("d1");
-  if ([0,1,2,3,4].every(i=>isMarked(i,4-i))) done.push("d2");
+  for (let r=0;r<size;r++) if (card[r].every((_value, c) => isMarked(r,c))) done.push(`r${r}`);
+  for (let c=0;c<size;c++) if (Array.from({ length: size }, (_, r) => r).every(r=>isMarked(r,c))) done.push(`c${c}`);
+  if (Array.from({ length: size }, (_, i) => i).every(i=>isMarked(i,i))) done.push("d1");
+  if (Array.from({ length: size }, (_, i) => i).every(i=>isMarked(i,size - 1 - i))) done.push("d2");
   return done;
 }
 
@@ -89,6 +91,7 @@ function roomSummary(code) {
   if (!room) return null;
   return {
     code,
+    boardSize: room.boardSize,
     called: room.called,
     scoringMode: room.scoringMode,
     roundActive: room.roundActive,
@@ -106,10 +109,10 @@ function roomSummary(code) {
   };
 }
 
-function makePlayer(name) {
+function makePlayer(name, boardSize) {
   return {
     name: name || "Player",
-    card: makeCard(),
+    card: makeCard(boardSize),
     marked: new Set(),
     completedLines: new Set(),
     wins: 0,
@@ -121,16 +124,19 @@ function makePlayer(name) {
 }
 
 io.on("connection", (socket) => {
-  socket.on("create_room", ({ hostName }, cb) => {
+  socket.on("create_room", ({ hostName, boardSize }, cb) => {
+    boardSize = Number(boardSize);
+    if (boardSize < MIN_BOARD_SIZE || boardSize > MAX_BOARD_SIZE) boardSize = MIN_BOARD_SIZE;
     const code = makeCode();
-    const player = makePlayer(hostName || "Host");
+    const player = makePlayer(hostName || "Host", boardSize);
     rooms[code] = {
+      boardSize,
       hostId: socket.id, order: [socket.id], turnIndex: 0, startingTurnIndex: 0,
       scoringMode: "auto", roundActive: false, roundStarted: false, called: [],
       players: { [socket.id]: player },
     };
     socket.join(code);
-    cb({ ok: true, code, card: player.card, ready: false, roundStarted: false, joinUrl: getJoinUrl(code, socket.handshake.headers) });
+    cb({ ok: true, code, card: player.card, boardSize, ready: false, roundStarted: false, joinUrl: getJoinUrl(code, socket.handshake.headers) });
     io.to(code).emit("room_update", roomSummary(code));
   });
 
@@ -141,13 +147,14 @@ io.on("connection", (socket) => {
     if (room.order.length >= 4) return cb({ ok: false, error: "This room is full. Maximum 4 players allowed." });
     if (room.roundStarted) return cb({ ok: false, error: "This round has already started. Join after the host starts a new round." });
 
-    const player = makePlayer(name || "Player");
+    const player = makePlayer(name || "Player", room.boardSize);
     room.players[socket.id] = player;
     room.order.push(socket.id);
     socket.join(code);
     cb({
       ok: true, code, card: player.card, called: room.called, isHost: room.hostId === socket.id,
       scoringMode: room.scoringMode, ready: false, roundStarted: room.roundStarted,
+      boardSize: room.boardSize,
       joinUrl: getJoinUrl(code, socket.handshake.headers),
     });
     io.to(code).emit("room_update", roomSummary(code));
@@ -157,7 +164,7 @@ io.on("connection", (socket) => {
     const room = rooms[code];
     const player = room && room.players[socket.id];
     if (!room || !player || room.roundStarted || room.called.length) return;
-    if (!validCard(card)) return;
+    if (!validCard(card, room.boardSize)) return;
     player.card = card.map(row => row.slice());
     player.ready = true;
     io.to(code).emit("room_update", roomSummary(code));
@@ -172,7 +179,7 @@ io.on("connection", (socket) => {
     if (!room || !room.roundActive || !room.roundStarted || room.called.length === 0 && !allReady(room)) return;
     const player = room.players[socket.id];
     if (!player || socket.id !== currentTurnId(room)) return;
-    if (number < 1 || number > 25 || room.called.includes(number)) return;
+    if (number < 1 || number > room.boardSize * room.boardSize || room.called.includes(number)) return;
 
     room.called.push(number);
     const justWon = [];
@@ -252,7 +259,7 @@ io.on("connection", (socket) => {
     room.startingTurnIndex = (room.startingTurnIndex + 1) % Math.max(room.order.length, 1);
     room.turnIndex = room.startingTurnIndex;
     Object.values(room.players).forEach(p => {
-      p.card = makeCard(); p.marked = new Set(); p.completedLines = new Set();
+      p.card = makeCard(room.boardSize); p.marked = new Set(); p.completedLines = new Set();
       p.wonRound = false; p.lostRound = false; p.ready = false;
     });
     Object.entries(room.players).forEach(([id, p]) => {

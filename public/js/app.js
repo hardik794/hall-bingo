@@ -9,28 +9,33 @@ document.querySelectorAll("[data-back]").forEach((b) => b.onclick = () => showVi
 
 // ---------- Shared helpers ----------
 const LETTERS = ["B", "I", "N", "G", "O"];
+const MIN_BOARD_SIZE = 5;
+const MAX_BOARD_SIZE = 10;
 
-function makeCard() {
-  const deck = Array.from({ length: 25 }, (_, i) => i + 1);
+function boardCellCount(size) { return size * size; }
+
+function makeCard(size = MIN_BOARD_SIZE) {
+  const deck = Array.from({ length: boardCellCount(size) }, (_, i) => i + 1);
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
-  return Array.from({ length: 5 }, (_, r) => deck.slice(r * 5, r * 5 + 5));
+  return Array.from({ length: size }, (_, r) => deck.slice(r * size, r * size + size));
 }
 
 function cloneCard(card) { return card.map((row) => row.slice()); }
 
 function lineIds(card, marked) {
+  const size = card.length;
   const ids = [];
-  for (let r = 0; r < 5; r++) {
-    if ([0,1,2,3,4].every((c) => marked.has(card[r][c]))) ids.push(`r${r}`);
+  for (let r = 0; r < size; r++) {
+    if (card[r].every((value) => marked.has(value))) ids.push(`r${r}`);
   }
-  for (let c = 0; c < 5; c++) {
-    if ([0,1,2,3,4].every((r) => marked.has(card[r][c]))) ids.push(`c${c}`);
+  for (let c = 0; c < size; c++) {
+    if (Array.from({ length: size }, (_, r) => r).every((r) => marked.has(card[r][c]))) ids.push(`c${c}`);
   }
-  if ([0,1,2,3,4].every((i) => marked.has(card[i][i]))) ids.push("d1");
-  if ([0,1,2,3,4].every((i) => marked.has(card[i][4-i]))) ids.push("d2");
+  if (Array.from({ length: size }, (_, i) => i).every((i) => marked.has(card[i][i]))) ids.push("d1");
+  if (Array.from({ length: size }, (_, i) => i).every((i) => marked.has(card[i][size - 1 - i]))) ids.push("d2");
   return ids;
 }
 
@@ -45,9 +50,11 @@ function renderBingoTracker(el, count) {
 
 function renderCard(gridEl, card, marked, clickable, onCellClick, setup = false, selectedIndex = null) {
   gridEl.innerHTML = "";
-  for (let r = 0; r < 5; r++) {
-    for (let c = 0; c < 5; c++) {
-      const index = r * 5 + c;
+  const size = card.length;
+  gridEl.style.setProperty("--grid-size", size);
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const index = r * size + c;
       const val = card[r][c];
       const cell = document.createElement("div");
       cell.className = "cell";
@@ -76,12 +83,6 @@ function renderHistory(el, calledList) {
   });
 }
 
-function swapInCard(card, a, b) {
-  const ar = Math.floor(a / 5), ac = a % 5;
-  const br = Math.floor(b / 5), bc = b % 5;
-  [card[ar][ac], card[br][bc]] = [card[br][bc], card[ar][ac]];
-}
-
 // ===================================================================
 // SOLO MODE
 // ===================================================================
@@ -94,13 +95,15 @@ let soloCompletedLines = new Set();
 let soloSetupMode = "random";
 let soloManualNext = 1;
 let soloStarted = false;
+let soloBoardSize = MIN_BOARD_SIZE;
 
-function blankCard() {
-  return Array.from({ length: 5 }, () => Array(5).fill(null));
+function blankCard(size = soloBoardSize) {
+  return Array.from({ length: size }, () => Array(size).fill(null));
 }
 
 function isCompleteCard(card) {
-  return card.flat().every((n) => Number.isInteger(n) && n >= 1 && n <= 25);
+  return card && card.length >= MIN_BOARD_SIZE && card.length <= MAX_BOARD_SIZE &&
+    card.flat().every((n) => Number.isInteger(n) && n >= 1 && n <= boardCellCount(card.length));
 }
 
 function setSetupModeButton(randomId, manualId, mode) {
@@ -128,7 +131,7 @@ function resetSoloUI() {
 }
 
 function newSoloCard() {
-  soloCard = makeCard();
+  soloCard = makeCard(soloBoardSize);
   soloMarked = new Set();
   soloCalled = [];
   document.getElementById("solo-ball").className = "ball empty";
@@ -140,16 +143,17 @@ function newSoloCard() {
 function drawSoloSetup() {
   const grid = document.getElementById("solo-setup-grid");
   grid.innerHTML = "";
-  for (let r = 0; r < 5; r++) {
-    for (let c = 0; c < 5; c++) {
-      const index = r * 5 + c;
+  grid.style.setProperty("--grid-size", soloBoardSize);
+  for (let r = 0; r < soloBoardSize; r++) {
+    for (let c = 0; c < soloBoardSize; c++) {
+      const index = r * soloBoardSize + c;
       const cell = document.createElement("div");
       const val = soloCard[r][c];
       cell.className = "cell setup-cell";
       cell.textContent = val == null ? "" : val;
       if (soloSetupMode === "manual") {
         cell.classList.add("manual-cell");
-        if (val == null && soloManualNext <= 25) cell.classList.add("next-cell");
+        if (val == null && soloManualNext <= boardCellCount(soloBoardSize)) cell.classList.add("next-cell");
         cell.onclick = () => soloManualCellClick(index);
       }
       grid.appendChild(cell);
@@ -158,13 +162,14 @@ function drawSoloSetup() {
 }
 
 function soloManualCellClick(index) {
-  if (soloSetupMode !== "manual" || soloManualNext > 25) return;
-  const r = Math.floor(index / 5), c = index % 5;
+  const total = boardCellCount(soloBoardSize);
+  if (soloSetupMode !== "manual" || soloManualNext > total) return;
+  const r = Math.floor(index / soloBoardSize), c = index % soloBoardSize;
   if (soloCard[r][c] !== null) return;
   soloCard[r][c] = soloManualNext;
   soloManualNext += 1;
-  if (soloManualNext > 25) {
-    document.getElementById("solo-selection").textContent = "All 25 numbers placed. Press Ready to start.";
+  if (soloManualNext > total) {
+    document.getElementById("solo-selection").textContent = `All ${total} numbers placed. Press Ready to start.`;
     document.getElementById("solo-start").disabled = false;
   } else {
     document.getElementById("solo-selection").textContent = `Place number ${soloManualNext}: select the next empty box.`;
@@ -186,7 +191,7 @@ function enterSoloManualMode() {
 
 function enterSoloRandomMode() {
   soloSetupMode = "random";
-  soloCard = makeCard();
+  soloCard = makeCard(soloBoardSize);
   soloManualNext = 1;
   setSetupModeButton("solo-random-mode", "solo-manual-mode", "random");
   document.getElementById("solo-shuffle").style.display = "inline-block";
@@ -239,9 +244,14 @@ function soloCellClick(val) {
 
 document.getElementById("solo-random-mode").onclick = enterSoloRandomMode;
 document.getElementById("solo-manual-mode").onclick = enterSoloManualMode;
+document.getElementById("solo-board-size").onchange = (event) => {
+  soloBoardSize = Number(event.target.value);
+  document.getElementById("solo-setup-hint").textContent = `Choose how to place your numbers. Random Place Numbers fills all ${boardCellCount(soloBoardSize)} positions for you. Manual Place Numbers lets you click each box in order: 1 through ${boardCellCount(soloBoardSize)}.`;
+  newSoloCard();
+};
 document.getElementById("solo-shuffle").onclick = () => {
   if (soloSetupMode !== "random") return;
-  soloCard = makeCard();
+  soloCard = makeCard(soloBoardSize);
   document.getElementById("solo-selection").textContent = "Random card generated. Press Ready when you're happy with it.";
   drawSoloSetup();
 };
@@ -277,6 +287,7 @@ const socket = io({
 })();
 
 let myId = null, myCard = null, myMarked = new Set(), myCalled = [];
+let roomBoardSize = MIN_BOARD_SIZE;
 let currentRoom = null, isHost = false, scoringMode = "auto", myTurn = false;
 let myCompletedLines = new Set(), roomReady = false, roomSetupMode = "random", roomManualNext = 1, roundHasStarted = false;
 
@@ -294,6 +305,7 @@ socket.on("connect_error", (err) => {
 
 document.getElementById("host-create").onclick = () => {
   const name = document.getElementById("host-name").value.trim() || "Host";
+  const boardSize = Number(document.getElementById("host-board-size").value);
   const button = document.getElementById("host-create");
   const error = document.getElementById("entry-error");
   if (!socket.connected) {
@@ -303,7 +315,7 @@ document.getElementById("host-create").onclick = () => {
   }
   button.disabled = true;
   error.textContent = "Creating room…";
-  socket.timeout(10000).emit("create_room", { hostName: name }, (err, res) => {
+  socket.timeout(10000).emit("create_room", { hostName: name, boardSize }, (err, res) => {
     button.disabled = false;
     if (err) {
       error.textContent = "The server did not respond. Please refresh and try again.";
@@ -314,7 +326,7 @@ document.getElementById("host-create").onclick = () => {
       return;
     }
     error.textContent = "";
-    enterRoom(res.code, res.card, [], true, "auto", false, false, res.joinUrl);
+    enterRoom(res.code, res.card, res.boardSize, [], true, "auto", false, false, res.joinUrl);
   });
 };
 
@@ -328,7 +340,7 @@ document.getElementById("join-submit").onclick = () => {
     if (err) { error.textContent = "The server did not respond. Please refresh and try again."; return; }
     if (!res || !res.ok) { error.textContent = (res && res.error) || "Unable to join room."; return; }
     error.textContent = "";
-    enterRoom(res.code, res.card, res.called || [], res.isHost, res.scoringMode, res.ready || false, res.roundStarted || false, res.joinUrl);
+    enterRoom(res.code, res.card, res.boardSize, res.called || [], res.isHost, res.scoringMode, res.ready || false, res.roundStarted || false, res.joinUrl);
   });
 };
 
@@ -348,8 +360,8 @@ function setupHostQr(joinUrl) {
   }
 }
 
-function enterRoom(code, card, called, host, mode, ready, started, joinUrl) {
-  currentRoom = code; myCard = card; myMarked = new Set(); myCalled = called.slice();
+function enterRoom(code, card, boardSize, called, host, mode, ready, started, joinUrl) {
+  currentRoom = code; myCard = card; roomBoardSize = Number(boardSize) || card.length; myMarked = new Set(); myCalled = called.slice();
   isHost = host; scoringMode = mode || "auto"; roomReady = !!ready; roundHasStarted = !!started;
   myCompletedLines = new Set(); roomSetupMode = "random"; roomManualNext = 1;
   document.getElementById("room-code-label").textContent = code;
@@ -377,16 +389,17 @@ function renderRoomSetup() {
   if (!roundHasStarted) {
     const grid = document.getElementById("room-setup-grid");
     grid.innerHTML = "";
-    for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 5; c++) {
-        const index = r * 5 + c;
+    grid.style.setProperty("--grid-size", roomBoardSize);
+    for (let r = 0; r < roomBoardSize; r++) {
+      for (let c = 0; c < roomBoardSize; c++) {
+        const index = r * roomBoardSize + c;
         const cell = document.createElement("div");
         const val = myCard[r][c];
         cell.className = "cell setup-cell";
         cell.textContent = val == null ? "" : val;
         if (roomSetupMode === "manual") {
           cell.classList.add("manual-cell");
-          if (val == null && roomManualNext <= 25) cell.classList.add("next-cell");
+          if (val == null && roomManualNext <= boardCellCount(roomBoardSize)) cell.classList.add("next-cell");
           cell.onclick = () => roomManualCellClick(index);
         }
         grid.appendChild(cell);
@@ -403,7 +416,7 @@ function renderRoomSetup() {
 function enterRoomManualMode() {
   if (roundHasStarted) return;
   roomSetupMode = "manual";
-  myCard = blankCard();
+  myCard = blankCard(roomBoardSize);
   roomManualNext = 1;
   roomReady = false;
   setSetupModeButton("room-random-mode", "room-manual-mode", "manual");
@@ -414,7 +427,7 @@ function enterRoomManualMode() {
 function enterRoomRandomMode() {
   if (roundHasStarted) return;
   roomSetupMode = "random";
-  myCard = makeCard();
+  myCard = makeCard(roomBoardSize);
   roomManualNext = 1;
   roomReady = false;
   setSetupModeButton("room-random-mode", "room-manual-mode", "random");
@@ -423,14 +436,15 @@ function enterRoomRandomMode() {
 }
 
 function roomManualCellClick(index) {
-  if (roundHasStarted || roomSetupMode !== "manual" || roomManualNext > 25) return;
-  const r = Math.floor(index / 5), c = index % 5;
+  const total = boardCellCount(roomBoardSize);
+  if (roundHasStarted || roomSetupMode !== "manual" || roomManualNext > total) return;
+  const r = Math.floor(index / roomBoardSize), c = index % roomBoardSize;
   if (myCard[r][c] !== null) return;
   myCard[r][c] = roomManualNext;
   roomManualNext += 1;
   roomReady = false;
-  document.getElementById("room-selection").textContent = roomManualNext > 25
-    ? "All 25 numbers placed. Press Ready."
+  document.getElementById("room-selection").textContent = roomManualNext > total
+    ? `All ${total} numbers placed. Press Ready.`
     : `Place number ${roomManualNext}: select the next empty box.`;
   renderRoomSetup();
 }
@@ -446,7 +460,7 @@ document.getElementById("room-random-mode").onclick = enterRoomRandomMode;
 document.getElementById("room-manual-mode").onclick = enterRoomManualMode;
 document.getElementById("room-shuffle").onclick = () => {
   if (roundHasStarted || roomSetupMode !== "random") return;
-  myCard = makeCard(); roomReady = false;
+  myCard = makeCard(roomBoardSize); roomReady = false;
   document.getElementById("room-selection").textContent = "Random card generated. Press Ready when you're happy with it.";
   renderRoomSetup();
 };
@@ -485,6 +499,7 @@ socket.on("number_called", ({ number, called }) => {
 });
 
 socket.on("room_update", (summary) => {
+  if (summary.boardSize) roomBoardSize = summary.boardSize;
   scoringMode = summary.scoringMode;
   updateModeButtons();
   const me = summary.players.find((p) => p.id === myId);
@@ -543,7 +558,7 @@ socket.on("round_over", ({ winners }) => {
 });
 
 socket.on("new_card", ({ card }) => {
-  myCard = card; myMarked = new Set(); myCompletedLines = new Set();
+  myCard = card; roomBoardSize = card.length; myMarked = new Set(); myCompletedLines = new Set();
   myCalled = []; roomReady = false; roomSetupMode = "random"; roomManualNext = 1; roundHasStarted = false;
   updateRoomBall(); renderHistory(document.getElementById("room-history"), myCalled); renderRoomState();
 });
@@ -557,7 +572,7 @@ socket.on("game_reset", () => {
 });
 
 socket.on("setup_started", ({ card }) => {
-  if (card) myCard = card;
+  if (card) { myCard = card; roomBoardSize = card.length; }
   myMarked = new Set(); myCompletedLines = new Set(); myCalled = [];
   roomReady = false; roomSetupMode = "random"; roomManualNext = 1; roundHasStarted = false;
   updateRoomBall(); renderHistory(document.getElementById("room-history"), myCalled); renderRoomState();
